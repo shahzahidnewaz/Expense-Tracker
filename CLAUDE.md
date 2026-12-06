@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Overview
 
-A small React 19 + Vite expense tracker (package name `finance-tracker`). It is a course starter project that intentionally contains a bug, poor UI, and messy code, so expect rough edges to fix. The git repo and project root are in `expense-tracker-starter/`.
+A small React 19 + Vite expense tracker (package name `finance-tracker`), originally a course starter project with deliberately messy code. The project root is this directory.
 
 ## Commands
 
@@ -20,10 +20,20 @@ There is no test runner configured.
 
 ## Architecture
 
-The whole app is a single component, `src/App.jsx`, with no backend and no persistence. All state lives in `useState` hooks: the `transactions` array (seeded with hardcoded data), the add-form fields, and two filters (type and category). Totals and the filtered list are derived on every render. The categories list is hardcoded inside the component. Styling is plain CSS in `src/App.css` and `src/index.css`. There is no router or state library.
+No backend, persistence, router or state library. Styling is plain CSS in `src/App.css` and `src/index.css`.
 
-## Known gotchas
+`src/App.jsx` is a thin container. It owns the `transactions` state (seeded with hardcoded data) and an `addTransaction` handler, and composes three children:
 
-- Amounts are stored as strings, both in the seed data and in new transactions from the form (the `<input type="number">` value is a string). The totals use `reduce((sum, t) => sum + t.amount, 0)`, which concatenates strings instead of adding numbers. This is the intentional bug. Convert with `Number()` or `parseFloat()` when fixing.
+- `Summary` takes `transactions` and computes total income, expenses and balance itself.
+- `TransactionForm` owns the form field state and builds the new transaction on submit. It reports it upward through the `onAdd(transaction)` callback.
+- `TransactionList` takes `transactions` and owns the type and category filter state, which is local to it. It renders the filters and the table.
+
+`src/categories.js` exports the shared `categories` array, used by both the form and the list filter.
+
+Data flows down through props and new transactions flow up through `onAdd`. Keep the transaction state in `App`.
+
+## Data conventions
+
+- `amount` is a number everywhere. The seed data uses numbers and `TransactionForm` converts the input string with `Number(amount)`. Summing relies on this, so keep it numeric.
 - One seed entry, "Freelance Work", is typed `expense` but looks like income.
 - New transaction ids use `Date.now()`.
