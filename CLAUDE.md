@@ -22,15 +22,15 @@ There is no test runner configured.
 
 No backend, persistence, router or state library. Styling is plain CSS in `src/App.css` and `src/index.css`.
 
-`src/App.jsx` is a thin container. It owns the `transactions` state (seeded with hardcoded data) and an `addTransaction` handler, and composes three children:
+`src/App.jsx` is a thin container. It owns the `transactions` state (seeded with hardcoded data) plus `addTransaction` and `deleteTransaction` handlers, and composes three children:
 
 - `Summary` takes `transactions` and computes total income, expenses and balance itself.
 - `TransactionForm` owns the form field state and builds the new transaction on submit. It reports it upward through the `onAdd(transaction)` callback.
-- `TransactionList` takes `transactions` and owns the type and category filter state, which is local to it. It renders the filters and the table.
+- `TransactionList` takes `transactions` and an `onDelete(id)` callback, and owns the type and category filter state, which is local to it. It renders the filters and the table.
 
 `src/categories.js` exports the shared `categories` array, used by both the form and the list filter.
 
-Data flows down through props and new transactions flow up through `onAdd`. Keep the transaction state in `App`.
+Data flows down through props; changes flow up through `onAdd` and `onDelete`. Keep the transaction state in `App`.
 
 ## Data conventions
 
