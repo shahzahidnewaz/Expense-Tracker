@@ -10,6 +10,8 @@
   --income: #3fb887;
   --expense: #ff7a7a;
   --ink: #0b1620;
+  --focus: rgba(91, 141, 239, 0.35);
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%239db0bc' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E");
 
   --font-display: "Familjen Grotesk Variable", "Segoe UI", sans-serif;
   --font-body: "Public Sans Variable", "Segoe UI", sans-serif;
@@ -28,6 +30,8 @@
   --income: #17805a;
   --expense: #cf3a3a;
   --ink: #ffffff;
+  --focus: rgba(47, 111, 224, 0.3);
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%23566a7b' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E");
   color-scheme: light;
 }
 

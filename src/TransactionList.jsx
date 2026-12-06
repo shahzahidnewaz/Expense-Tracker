@@ -1,24 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
-import { categories, categoryColors } from './categories'
-import { money } from './format'
-
-const dayParts = (date) => {
-  const d = new Date(`${date}T00:00:00Z`);
-  const fmt = (opts) => d.toLocaleDateString(undefined, { ...opts, timeZone: 'UTC' });
-  return {
-    day: fmt({ day: 'numeric' }),
-    monthYear: `${fmt({ month: 'short' })}, ${fmt({ year: 'numeric' })}`,
-    full: fmt({ weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }),
-  };
-};
-
-const formatShort = (date) =>
-  new Date(`${date}T00:00:00Z`).toLocaleDateString(undefined, {
-    month: 'short', day: 'numeric', timeZone: 'UTC',
-  });
-
-const signed = (n) => `${n > 0 ? "+" : ""}${money(n)}`;
-const net = (items) => items.reduce((sum, t) => sum + (t.type === "income" ? t.amount : -t.amount), 0);
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { categories } from './categories'
+import { dayParts, signedMoney } from './format'
+import { totalsOf } from './spending'
+import ConfirmDeleteDialog from './ConfirmDeleteDialog'
+import Pager from './Pager'
+import TransactionRow from './TransactionRow'
+import UndoToast from './UndoToast'
 
 const PAGE_SIZE = 5;
 
@@ -28,6 +15,19 @@ const sorters = {
   largest: (a, b) => b.amount - a.amount || b.id - a.id,
 };
 
+const typeOptions = [["all", "All"], ["income", "Income"], ["expense", "Expenses"]];
+
+function groupByDay(items, flat) {
+  if (flat) return [{ date: null, items }];
+  const groups = [];
+  items.forEach(t => {
+    const last = groups[groups.length - 1];
+    if (last && last.date === t.date) last.items.push(t);
+    else groups.push({ date: t.date, items: [t] });
+  });
+  return groups;
+}
+
 function TransactionList({ transactions, onDelete, onRestore, onEdit, filterCategory, onFilterCategoryChange }) {
   const [filterType, setFilterType] = useState("all");
   const [query, setQuery] = useState("");
@@ -36,47 +36,39 @@ function TransactionList({ transactions, onDelete, onRestore, onEdit, filterCate
   const [pending, setPending] = useState(null);
   const [page, setPage] = useState(1);
   const [lastView, setLastView] = useState("");
-  const confirmRef = useRef(null);
+  const headingRef = useRef(null);
 
   useEffect(() => {
-    const dialog = confirmRef.current;
-    if (pending && !dialog.open) dialog.showModal();
-  }, [pending]);
-
-  useEffect(() => {
-    if (!undo) return;
-    const timer = setTimeout(() => setUndo(null), 6000);
-    return () => clearTimeout(timer);
+    if (undo) headingRef.current.focus();
   }, [undo]);
 
+  const dismissUndo = useCallback(() => setUndo(null), []);
+
   const needle = query.trim().toLowerCase();
-  const filtered = transactions.filter(t =>
-    (filterType === "all" || t.type === filterType) &&
-    (filterCategory === "all" || t.category === filterCategory) &&
-    (!needle || t.description.toLowerCase().includes(needle) || t.category.includes(needle))
+
+  const sorted = useMemo(
+    () =>
+      transactions
+        .filter(t =>
+          (filterType === "all" || t.type === filterType) &&
+          (filterCategory === "all" || t.category === filterCategory) &&
+          (!needle || t.description.toLowerCase().includes(needle) || t.category.includes(needle))
+        )
+        .sort(sorters[sort]),
+    [transactions, filterType, filterCategory, needle, sort]
   );
+
   const view = `${filterType}|${filterCategory}|${needle}|${sort}`;
   if (view !== lastView) {
     setLastView(view);
     setPage(1);
   }
 
-  const sorted = [...filtered].sort(sorters[sort]);
   const pageCount = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE));
   const currentPage = Math.min(page, pageCount);
   const pageStart = (currentPage - 1) * PAGE_SIZE;
   const pageItems = sorted.slice(pageStart, pageStart + PAGE_SIZE);
-
-  const groups = [];
-  if (sort === "largest") {
-    groups.push({ date: null, items: pageItems });
-  } else {
-    pageItems.forEach(t => {
-      const last = groups[groups.length - 1];
-      if (last && last.date === t.date) last.items.push(t);
-      else groups.push({ date: t.date, items: [t] });
-    });
-  }
+  const groups = groupByDay(pageItems, sort === "largest");
 
   const filtersActive = filterType !== "all" || filterCategory !== "all" || needle !== "";
   const clearFilters = () => {
@@ -88,22 +80,22 @@ function TransactionList({ transactions, onDelete, onRestore, onEdit, filterCate
   const confirmDelete = () => {
     onDelete(pending.id);
     setUndo(pending);
-    confirmRef.current.close();
+    setPending(null);
   };
 
   const handleUndo = () => {
     onRestore(undo);
     setUndo(null);
+    headingRef.current.focus();
   };
-
 
   return (
     <div className="transactions">
       <div className="list-head">
-        <h2>Transactions</h2>
+        <h2 ref={headingRef} tabIndex={-1}>Transactions</h2>
         <p className="list-count" role="status">
           {filtersActive
-            ? `${filtered.length} of ${transactions.length} match`
+            ? `${sorted.length} of ${transactions.length} match`
             : `${transactions.length} ${transactions.length === 1 ? "transaction" : "transactions"}`}
         </p>
       </div>
@@ -120,7 +112,7 @@ function TransactionList({ transactions, onDelete, onRestore, onEdit, filterCate
         <fieldset className="segmented-wrap">
           <legend className="sr-only">Filter by type</legend>
           <div className="segmented">
-            {[["all", "All"], ["income", "Income"], ["expense", "Expenses"]].map(([value, label]) => (
+            {typeOptions.map(([value, label]) => (
               <label key={value}>
                 <input
                   type="radio"
@@ -150,7 +142,7 @@ function TransactionList({ transactions, onDelete, onRestore, onEdit, filterCate
         )}
       </div>
 
-      {groups.length === 0 ? (
+      {pageItems.length === 0 ? (
         <p className="empty">
           {transactions.length === 0
             ? "No transactions yet. Select Add transaction to record your first one."
@@ -162,7 +154,7 @@ function TransactionList({ transactions, onDelete, onRestore, onEdit, filterCate
       ) : (
         groups.map(group => {
           const parts = group.date && dayParts(group.date);
-          const dayNet = net(group.items);
+          const dayNet = totalsOf(group.items).net;
           return (
             <section key={group.date ?? "all"} className="day">
               {parts && (
@@ -172,45 +164,21 @@ function TransactionList({ transactions, onDelete, onRestore, onEdit, filterCate
                     <span className="day-month">{parts.monthYear}</span>
                   </h3>
                   {group.items.length > 1 && (
-                    <span className={dayNet < 0 ? "day-net expense-amount" : "day-net income-amount"}>{signed(dayNet)}</span>
+                    <span className={dayNet < 0 ? "day-net expense-amount" : "day-net income-amount"}>
+                      {signedMoney(dayNet)}
+                    </span>
                   )}
                 </header>
               )}
               <ul className="entries">
                 {group.items.map(t => (
-                  <li
+                  <TransactionRow
                     key={t.id}
-                    className="entry"
-                    style={{ "--cat": categoryColors[t.category] }}
-                  >
-                    <div className="entry-main">
-                      <span className="entry-desc">{t.description}</span>
-                      {t.note && <span className="entry-note">{t.note}</span>}
-                      <span className="entry-cat">
-                        {t.category}
-                        {!group.date && <span className="entry-date">{formatShort(t.date)}</span>}
-                      </span>
-                    </div>
-                    <span className={t.type === "income" ? "income-amount entry-amount" : "expense-amount entry-amount"}>
-                      {t.type === "income" ? "+" : "-"}{money(t.amount)}
-                    </span>
-                    <button
-                      type="button"
-                      className="edit-btn"
-                      aria-label={`Edit ${t.description}`}
-                      onClick={() => onEdit(t)}
-                    >
-                      Edit
-                    </button>
-                    <button
-                      type="button"
-                      className="delete-btn"
-                      aria-label={`Delete ${t.description}`}
-                      onClick={() => setPending(t)}
-                    >
-                      Delete
-                    </button>
-                  </li>
+                    transaction={t}
+                    showDate={!group.date}
+                    onEdit={onEdit}
+                    onDelete={setPending}
+                  />
                 ))}
               </ul>
             </section>
@@ -219,73 +187,18 @@ function TransactionList({ transactions, onDelete, onRestore, onEdit, filterCate
       )}
 
       {pageCount > 1 && (
-        <nav className="pager" aria-label="Transactions pages">
-          <p className="pager-info" role="status">
-            Showing {pageStart + 1}–{pageStart + pageItems.length} of {sorted.length}
-          </p>
-          <div className="pager-pages">
-            <button
-              type="button"
-              className="page-btn"
-              aria-label="Previous page"
-              disabled={currentPage === 1}
-              onClick={() => setPage(currentPage - 1)}
-            >
-              ‹
-            </button>
-            {Array.from({ length: pageCount }, (_, i) => i + 1).map(n => (
-              <button
-                key={n}
-                type="button"
-                className="page-btn"
-                aria-label={`Page ${n}`}
-                aria-current={n === currentPage ? "page" : undefined}
-                onClick={() => setPage(n)}
-              >
-                {n}
-              </button>
-            ))}
-            <button
-              type="button"
-              className="page-btn"
-              aria-label="Next page"
-              disabled={currentPage === pageCount}
-              onClick={() => setPage(currentPage + 1)}
-            >
-              ›
-            </button>
-          </div>
-        </nav>
+        <Pager
+          page={currentPage}
+          pageCount={pageCount}
+          rangeStart={pageStart + 1}
+          rangeEnd={pageStart + pageItems.length}
+          total={sorted.length}
+          onPageChange={setPage}
+        />
       )}
 
-      <dialog
-        ref={confirmRef}
-        className="confirm"
-        aria-labelledby="confirm-title"
-        onClose={() => setPending(null)}
-        onClick={(e) => { if (e.target === e.currentTarget) e.currentTarget.close(); }}
-      >
-        {pending && (
-          <>
-            <h2 id="confirm-title">Delete this transaction?</h2>
-            <p className="confirm-text">
-              {pending.description}, {pending.type === "income" ? "+" : "-"}{money(pending.amount)}.
-              You can undo for a few seconds after deleting.
-            </p>
-            <div className="confirm-actions">
-              <button type="button" className="ghost-btn" autoFocus onClick={() => confirmRef.current.close()}>Cancel</button>
-              <button type="button" className="danger-btn" onClick={confirmDelete}>Delete</button>
-            </div>
-          </>
-        )}
-      </dialog>
-
-      {undo && (
-        <div className="toast" role="status">
-          <span>Deleted {undo.description}.</span>
-          <button type="button" className="link-btn" onClick={handleUndo}>Undo</button>
-        </div>
-      )}
+      <ConfirmDeleteDialog transaction={pending} onConfirm={confirmDelete} onCancel={() => setPending(null)} />
+      <UndoToast transaction={undo} onUndo={handleUndo} onDismiss={dismissUndo} />
     </div>
   );
 }

@@ -1,15 +1,8 @@
 import { money } from './format'
+import { totalsOf } from './spending'
 
 function Summary({ transactions }) {
-  const totalIncome = transactions
-    .filter(t => t.type === "income")
-    .reduce((sum, t) => sum + t.amount, 0);
-
-  const totalExpenses = transactions
-    .filter(t => t.type === "expense")
-    .reduce((sum, t) => sum + t.amount, 0);
-
-  const balance = totalIncome - totalExpenses;
+  const { income: totalIncome, expenses: totalExpenses, net: balance } = totalsOf(transactions);
 
   let sentence;
   if (totalIncome === 0 && totalExpenses === 0) {
