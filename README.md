@@ -68,3 +68,6 @@ src/
 ## Resetting the data
 
 Transactions are stored in your browser under the `transactions` key. To start over with the sample data, clear this site's data in your browser settings.
+
+## UI
+![User Interface](UI.png)
